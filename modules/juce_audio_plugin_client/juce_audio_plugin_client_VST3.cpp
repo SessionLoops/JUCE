@@ -3453,6 +3453,28 @@ public:
                 return kResultFalse;
 
             bufferMapper.updateFromProcessor (*pluginInstance);
+
+           #if JucePlugin_Enable_ARA
+            // SessionLoops: some hosts (e.g. Cubase/Nuendo 12) never call activateBus()
+            // on ARA playback-render instances, so every bus would stay host-inactive and
+            // the wrapper would never copy the plug-in output back to the host buffer.
+            // Treat the buses of the accepted arrangement as host-active; a later
+            // activateBus() call from the host still overrides this.
+            for (const auto isInput : { true, false })
+            {
+                const auto& buses = isInput ? requestedLayout.inputBuses : requestedLayout.outputBuses;
+
+                for (size_t i = 0; i < (size_t) buses.size(); ++i)
+                {
+                    const auto active = ! buses.getReference ((int) i).isDisabled();
+
+                    if (isInput)
+                        bufferMapper.setInputBusHostActive (i, active);
+                    else
+                        bufferMapper.setOutputBusHostActive (i, active);
+                }
+            }
+           #endif
             return kResultTrue;
         }
 
