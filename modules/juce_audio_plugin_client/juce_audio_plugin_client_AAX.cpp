@@ -125,6 +125,11 @@ static auto supportsMidiOutput (const AudioProcessor& p)
 //==============================================================================
 namespace AAXClasses
 {
+#if JucePlugin_Enable_ARA
+    // Set by GetEffectDescriptions() before any descriptor is built.
+    static bool hostSupportsARA = false;
+#endif
+
     static int32 getAAXParamHash (AAX_CParamID paramID) noexcept
     {
         int32 result = 0;
@@ -2620,7 +2625,10 @@ namespace AAXClasses
         properties->AddProperty (AAX_eProperty_ShowInMenus, true);
 	    properties->AddProperty (AAX_eProperty_UsesTransport, true);
         properties->AddProperty (AAX_eProperty_Constraint_Topology, AAX_eConstraintTopology_Monolithic);
-        properties->AddPointerProperty (ARA::AAX_eProperty_ARAFactoryPointer, createARAFactory());
+        // Only hand the ARA factory to hosts that declared ARA support. Older
+        // Pro Tools (before third-party ARA, 2024.6) still get a regular AAX.
+        if (hostSupportsARA)
+            properties->AddPointerProperty (ARA::AAX_eProperty_ARAFactoryPointer, createARAFactory());
        #endif
 
         check (desc.AddProcessProc_Native (algorithmProcessCallback, properties));
@@ -2751,8 +2759,9 @@ AAX_Result JUCE_CDECL GetEffectDescriptions (AAX_ICollection* collection)
     if (auto* descriptor = collection->NewDescriptor())
     {
        #if JucePlugin_Enable_ARA
-        if (!HostDeclaresARASupport(collection))
-	        return AAX_SUCCESS;
+        // Do not return early when the host lacks ARA: that registered zero
+        // effects, so Pro Tools versions without third-party ARA listed nothing.
+        AAXClasses::hostSupportsARA = HostDeclaresARASupport (collection);
        #endif
 
         AAXClasses::getPlugInDescription (*descriptor, stemFormatFeatureInfo.get());
